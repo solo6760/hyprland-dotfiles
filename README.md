@@ -1,4 +1,4 @@
-# Hyprland dotfiles for Arch Linux and Fedora
+# solo6760 Hyprland
 
 This bundle captures the VM’s current black Waybar, Rofi, and Kitty theme, with the earlier Tokyo Night alternatives included. It contains Hyprland’s Lua configuration, JetBrainsMono Nerd Font settings, the Waybar scripts, and both wallpapers.
 
