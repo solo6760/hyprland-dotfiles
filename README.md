@@ -1,0 +1,76 @@
+# Hyprland dotfiles for Arch Linux and Fedora
+
+This bundle captures the VM’s current black Waybar, Rofi, and Kitty theme, with the earlier Tokyo Night alternatives included. It contains Hyprland’s Lua configuration, JetBrainsMono Nerd Font settings, the Waybar scripts, and both wallpapers.
+
+## Install
+
+Extract the ZIP, open a terminal inside `arch-hyprland-dotfiles`, then run these commands as your regular desktop user.
+
+```bash
+chmod +x install.sh
+./install.sh
+```
+
+The installer uses Pacman on Arch and DNF on Fedora. The Lua config requires Hyprland 0.57 or newer. Use `./install.sh --config-only` if you already have the dependencies or manage them separately.
+
+### Fedora
+
+On Fedora 44 or 45 x86_64, if you do not already have a compatible Hyprland installation, run:
+
+```bash
+./install.sh --enable-hyprland-copr
+```
+
+This opts into the community [AshBuk Hyprland COPR](https://github.com/AshBuk/Hyprland-Fedora). If Hyprland is already installed, plain `./install.sh` uses it without adding a repository. On Atomic variants, install the dependencies on the host and use `--config-only`.
+
+The Fedora installer uses checksum-verified upstream releases for [JetBrainsMono Nerd Font](https://github.com/ryanoasis/nerd-fonts/releases/tag/v3.5.1) and [Impala](https://github.com/pythops/impala/releases/tag/v0.9.0) when needed. These are installed for your user. For the workspace app hover, use Waybar 0.16 or newer. Fedora 44’s stock Waybar 0.15 keeps the other modules but lacks that custom workspace tooltip.
+
+Files with matching names are replaced after they are backed up. The installer prints the backup directory and leaves other configuration files in place. It merges the GTK font settings and updates the KDE font keys if KDE’s configuration tool is installed. The bundled Hyprland config uses the preferred monitor mode and automatic scaling. Set per-monitor overrides in `hypr/hyprland.lua` if needed. Waybar’s CPU hover is generated from the target machine’s topology at install time.
+
+## Laptop services
+
+For password-free battery profile switching, enable TLP and its desktop service once. If you already use another power-profile daemon, check the pacman conflict prompt before replacing it. [TLP on Arch Linux](https://linrunner.de/tlp/installation/arch.html)
+
+```bash
+sudo systemctl enable --now tlp.service tlp-pd.service
+```
+
+On Fedora, the installer leaves your existing power manager in place. To enable the TLP click action, run the following first and review DNF’s proposed replacements. Battery readings are available through UPower either way. [TLP on Fedora](https://linrunner.de/tlp/installation/fedora.html)
+
+```bash
+sudo dnf install --allowerasing tlp tlp-pd
+sudo systemctl enable --now tlp.service tlp-pd.service
+```
+
+Impala manages Wi-Fi through iwd. Use it with an active iwd service or an existing network manager configured to use iwd. The installer leaves network services alone. Waybar gets battery readings from UPower and uses PipeWire/WirePlumber for audio. [ArchWiki iwd guide](https://wiki.archlinux.org/title/Iwd)
+
+Log out and back into Hyprland after installing, or reload the running session and refresh Waybar.
+
+```bash
+hyprctl reload
+pkill -USR2 -u "$USER" -x waybar
+```
+
+Logging back in starts Waybar and the wallpaper. Reopen Kitty to pick up its configuration. If your GTK session overrides the font with GSettings, use:
+
+```bash
+gsettings set org.gnome.desktop.interface font-name 'JetBrainsMono Nerd Font 10'
+gsettings set org.gnome.desktop.interface monospace-font-name 'JetBrainsMono Nerd Font Mono 10'
+```
+
+## Desktop controls
+
+Swipe left or right with three or four fingers on a touchpad to switch workspaces.
+
+- **Super+Space** opens Rofi. **Super+Q** opens Kitty. **Super+W** or **Super+C** closes the focused window. **Super+E** opens Dolphin if installed.
+- Hover the clock for the calendar, the cloud for West Lafayette weather in °F, or a workspace number for its open apps.
+- Click the coffee mug to toggle Wayland idle inhibition and click the network indicator to open Impala.
+- Click the battery icon to cycle Battery Saver, Balanced, and Performance. Its tooltip shows the active profile, battery state, and drain in watts while discharging if UPower provides a rate.
+- The active wallpaper is `creation-of-adam-github-2560.jpeg`. The alternate Tokyo photo is included as `tokyo-night-bobbi-wu.jpg`. Select it by changing the filename in Hyprland’s `swaybg` startup command. [Bobbi Wu’s original on Unsplash](https://unsplash.com/photos/vibrant-tokyo-cityscape-illuminated-at-night-Wqk9qsZDp1c)
+- To switch the terminal and launcher back to Tokyo Night, change the theme references in `kitty/kitty.conf` and `rofi/config.rasi`. [Tokyo Night Kitty palette](https://github.com/folke/tokyonight.nvim/blob/main/extras/kitty/tokyonight_night.conf)
+- Weather data is provided by [Open-Meteo](https://open-meteo.com/). Change the coordinates and place name in `waybar/weather.py` for another location.
+
+## Undo
+
+Copy any backed-up files from the printed backup directory back to their original locations. Remove any newly installed files you no longer want, then restart your Hyprland session. Packages and service changes are managed separately.
+# hyprland-dotfiles
