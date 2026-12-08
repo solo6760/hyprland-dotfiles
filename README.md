@@ -25,6 +25,8 @@ This opts into the community [AshBuk Hyprland COPR](https://github.com/AshBuk/Hy
 
 The Fedora installer uses checksum-verified upstream releases for [JetBrainsMono Nerd Font](https://github.com/ryanoasis/nerd-fonts/releases/tag/v3.5.1) and [Impala](https://github.com/pythops/impala/releases/tag/v0.9.0) when needed. These are installed for your user. For the workspace app hover, use Waybar 0.16 or newer. Fedora 44’s stock Waybar 0.15 keeps the other modules but lacks that custom workspace tooltip.
 
+On a minimal Fedora install, the installer adds the Xorg server for SDDM’s greeter and Mesa’s DRI drivers. If SDDM is the display manager and the system boots to `multi-user.target`, the installer changes the default to `graphical.target`. Reboot and select Hyprland at the VM’s SDDM login screen. If Hyprland still reports that `/dev/dri/card0` is busy, check the active local session with `loginctl list-sessions` and identify processes using the device with `sudo fuser -v /dev/dri/card0`.
+
 Files with matching names are replaced after they are backed up. The installer prints the backup directory and leaves other configuration files in place. It merges the GTK font settings and updates the KDE font keys if KDE’s configuration tool is installed. The bundled Hyprland config uses the preferred monitor mode and automatic scaling. Set per-monitor overrides in `hypr/hyprland.lua` if needed. Waybar’s CPU hover is generated from the target machine’s topology at install time.
 
 ## Laptop services
@@ -96,5 +98,15 @@ If `/etc/sddm.conf` already sets `[Theme]` → `Current`, update that value as w
 
 ## Undo
 
-Copy any backed-up files from the printed backup directory back to their original locations. Remove any newly installed files you no longer want, then restart your Hyprland session. Packages and service changes are managed separately.
+Run `./uninstall.sh` as the user who installed the bundle. It uses the latest pending backup by default. Pass `--backup DIRECTORY` to select a specific backup. If you ran the installer multiple times, undo those runs newest first.
+
+The uninstaller restores backed up files, removes files added by the installer, and reverses recorded SDDM and boot target changes. To also remove packages and the Fedora COPR recorded for that install, run:
+
+```bash
+./uninstall.sh --remove-packages --remove-copr
+```
+
+Review the package manager’s proposed removals. Automatically installed dependencies are left for separate package manager review. If you already restored the files, pass the same backup directory to remove packages or COPR later. Backups are retained.
+
+For older installs, the uninstaller restores saved user files and removes unchanged copies of bundled user files. Review generated configs, downloaded fonts, Impala, and system changes separately because older installs did not record them.
 # hyprland-dotfiles

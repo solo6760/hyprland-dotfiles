@@ -29,13 +29,39 @@ compatible_hyprland() {
   [[ -n "$version" && $(printf '%s\n' 0.57 "$version" | sort -V | head -1) == 0.57 ]]
 }
 
+mkdir -p -- "$config_home" "$data_home/wallpapers"
+backup=$(mktemp -d "$config_home/hyprland-dotfiles-backup-XXXXXXXX")
+printf 'Backups: %s\n' "$backup"
+
+printf '%s\n' tracked-v1 > "$backup/format"
+
+install_dependencies() {
+  local package
+  local -a missing=()
+  for package in "$@"; do
+    if [[ "$distro" == arch ]]; then
+      pacman -Q -- "$package" >/dev/null 2>&1 && continue
+    else
+      rpm -q -- "$package" >/dev/null 2>&1 && continue
+    fi
+    missing+=("$package")
+  done
+  printf '%s\n' "${missing[@]}" >> "$backup/packages"
+  if [[ "$distro" == arch ]]; then
+    sudo pacman -S --needed "$@"
+  else
+    sudo dnf install "$@"
+  fi
+}
+
 distro=""
 if (( install_packages )); then
   . /etc/os-release
   distro=$ID
+  printf '%s\n' "$distro" > "$backup/distro"
   case "$distro" in
     arch)
-      sudo pacman -S --needed hyprland waybar rofi kitty ttf-jetbrains-mono-nerd \
+      install_dependencies hyprland waybar rofi kitty ttf-jetbrains-mono-nerd \
         swaybg python upower impala iwd tlp tlp-pd pipewire wireplumber sddm
       ;;
     fedora)
@@ -52,15 +78,18 @@ if (( install_packages )); then
           printf '%s\n' 'The bundled COPR selection targets Fedora 44/45 x86_64. Install compatible Hyprland separately on this system.' >&2
           exit 1
         fi
-        sudo dnf install dnf5-plugins
-        sudo dnf copr enable ashbuk/Hyprland-Fedora
-        sudo dnf install hyprland
+        install_dependencies dnf5-plugins
+        if ! compgen -G '/etc/yum.repos.d/*ashbuk*Hyprland-Fedora*.repo' >/dev/null; then
+          touch "$backup/copr-added"
+          sudo dnf copr enable ashbuk/Hyprland-Fedora
+        fi
+        install_dependencies hyprland
         if ! compatible_hyprland; then
           printf '%s\n' 'The enabled repositories did not provide Hyprland 0.57 or newer.' >&2
           exit 1
         fi
       fi
-      sudo dnf install waybar rofi kitty swaybg python3 upower iwd pipewire wireplumber fontconfig curl tar xz sddm
+      install_dependencies hyprland-guiutils waybar rofi kitty swaybg python3 upower iwd pipewire wireplumber fontconfig curl tar xz sddm xorg-x11-server-Xorg mesa-dri-drivers
       ;;
     *)
       printf 'Unsupported package manager for %s. Install dependencies separately and use --config-only.\n' "$distro" >&2
@@ -68,10 +97,6 @@ if (( install_packages )); then
       ;;
   esac
 fi
-
-mkdir -p -- "$config_home" "$data_home/wallpapers"
-backup=$(mktemp -d "$config_home/hyprland-dotfiles-backup-XXXXXXXX")
-printf 'Backups: %s\n' "$backup"
 
 backup_file() {
   local target=$1 destination=$2
@@ -84,6 +109,7 @@ backup_file() {
 install_file() {
   local source=$1 target=$2 destination=$3
   backup_file "$target" "$destination"
+  printf '%s\0%s\0' "$target" "$destination" >> "$backup/user-files"
   mkdir -p -- "$(dirname -- "$target")"
   local temporary
   temporary=$(mktemp "$(dirname -- "$target")/.dotfiles-XXXXXXXX")
@@ -123,6 +149,7 @@ if [[ "$distro" == fedora ]]; then
       download_checked "https://github.com/pythops/impala/releases/download/v0.9.0/impala-$(uname -m)-unknown-linux-musl" \
         "$digest" "$generated/impala"
       backup_file "$HOME/.local/bin/impala" "$backup/bin/impala"
+      printf '%s\0%s\0' "$HOME/.local/bin/impala" "$backup/bin/impala" >> "$backup/user-files"
       install -Dm755 -- "$generated/impala" "$HOME/.local/bin/impala"
     else
       printf '%s\n' "Install Impala separately on $(uname -m) to enable the network click action." >&2
@@ -231,6 +258,7 @@ done
 
 if command -v kwriteconfig6 >/dev/null; then
   backup_file "$config_home/kdeglobals" "$backup/config/kdeglobals"
+  printf '%s\0%s\0' "$config_home/kdeglobals" "$backup/config/kdeglobals" >> "$backup/user-files"
   kwriteconfig6 --file "$config_home/kdeglobals" --group General --key font 'JetBrainsMono Nerd Font,10,-1,5,400,0,0,0,0,0'
   kwriteconfig6 --file "$config_home/kdeglobals" --group General --key fixed 'JetBrainsMono Nerd Font Mono,10,-1,5,400,0,0,0,0,0'
 fi
@@ -239,20 +267,29 @@ if (( install_packages )); then
   theme_dir=/usr/share/sddm/themes/monochrome
   drop_in=/etc/sddm.conf.d/90-monochrome.conf
   sudo install -d -m 0755 -- "$theme_dir" "$(dirname -- "$drop_in")"
-  for source in "$bundle"/sddm/monochrome/*; do
-    target="$theme_dir/${source##*/}"
-    if ! cmp -s -- "$source" "$target"; then
-      sudo install -m 0644 --backup=numbered -- "$source" "$target"
+  install_system_file() {
+    local source=$1 target=$2 saved="$backup/system$2"
+    if sudo cmp -s -- "$source" "$target"; then
+      return
     fi
+    mkdir -p -- "$(dirname -- "$saved")"
+    if sudo test -e "$target" || sudo test -L "$target"; then
+      sudo cp -aT -- "$target" "$saved"
+    fi
+    printf '%s\n' "$target" >> "$backup/system-files"
+    sudo install -m 0644 --remove-destination -- "$source" "$target"
+  }
+
+  for source in "$bundle"/sddm/monochrome/*; do
+    install_system_file "$source" "$theme_dir/${source##*/}"
   done
   printf '[Theme]\nCurrent=monochrome\n' > "$generated/90-monochrome.conf"
-  if ! cmp -s -- "$generated/90-monochrome.conf" "$drop_in"; then
-    sudo install -m 0644 --backup=numbered -- "$generated/90-monochrome.conf" "$drop_in"
-  fi
+  install_system_file "$generated/90-monochrome.conf" "$drop_in"
 
   display_manager=$(systemctl show --property=Id --value display-manager.service)
   case "$display_manager" in
     display-manager.service|"")
+      touch "$backup/sddm-enabled"
       sudo systemctl enable sddm.service
       printf '%s\n' 'SDDM enabled. Monochrome will appear on the next graphical boot.'
       ;;
@@ -263,6 +300,13 @@ if (( install_packages )); then
       printf 'Monochrome installed. The existing display manager (%s) remains enabled.\n' "$display_manager"
       ;;
   esac
+  if [[ "$distro" == fedora && ( "$display_manager" == sddm.service ||
+      "$display_manager" == display-manager.service || -z "$display_manager" ) &&
+      $(systemctl get-default) == multi-user.target ]]; then
+    touch "$backup/boot-target"
+    sudo systemctl set-default graphical.target
+    printf '%s\n' 'Reboot and select Hyprland at the SDDM login screen.'
+  fi
 fi
 
 printf '%s\n' 'Dotfiles installed. Read README.md for the laptop services and session restart.'
