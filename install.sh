@@ -144,14 +144,57 @@ try:
     rows = [line.split(",") for line in topology.splitlines() if line and not line.startswith("#")]
 except (OSError, subprocess.CalledProcessError):
     rows = []
+
+
+def cpulist(value):
+    cpus = set()
+    for part in value.strip().split(","):
+        if not part:
+            continue
+        bounds = part.split("-", 1)
+        start = int(bounds[0])
+        end = int(bounds[1]) if len(bounds) == 2 else start
+        cpus.update(range(start, end + 1))
+    return cpus
+
+
+core_type_by_cpu = {}
+cpu_types = Path("/sys/devices/system/cpu/types")
+for kind, pattern in (("P", "intel_core*/cpulist"), ("E", "intel_atom*/cpulist")):
+    for path in cpu_types.glob(pattern):
+        try:
+            for cpu in cpulist(path.read_text()):
+                core_type_by_cpu[cpu] = kind
+        except (OSError, ValueError):
+            continue
+
 if rows:
     sockets = {socket for _, _, socket in rows}
     cores = {(socket, core) for _, core, socket in rows}
-    overview = f"Topology: {len(sockets)} sockets / {len(cores)} cores / {len(rows)} threads"
-    readings = [
-        f"Socket {socket} · Core {core} · CPU {cpu}: {{usage{index}}}%"
-        for index, (cpu, core, socket) in enumerate(rows)
-    ]
+    typed_cores = {}
+    for cpu, core, socket in rows:
+        kind = core_type_by_cpu.get(int(cpu))
+        if kind:
+            typed_cores[(socket, core)] = kind
+
+    if typed_cores:
+        p_count = sum(kind == "P" for kind in typed_cores.values())
+        e_count = sum(kind == "E" for kind in typed_cores.values())
+        core_summary = f" / {p_count}P/{e_count}E"
+    else:
+        core_summary = ""
+
+    overview = (
+        f"Topology: {len(sockets)} sockets / {len(cores)} cores{core_summary} / "
+        f"{len(rows)} threads"
+    )
+    readings = []
+    for index, (cpu, core, socket) in enumerate(rows):
+        kind = core_type_by_cpu.get(int(cpu))
+        core_label = f"{kind}-core " if kind else "Core "
+        readings.append(
+            f"Socket {socket} · {core_label}{core} · CPU {cpu}: {{usage{index}}}%"
+        )
     waybar["cpu"]["tooltip-format"] = "\n".join(["CPU utilization: {usage}%", overview, *readings])
 (generated / "waybar.jsonc").write_text(json.dumps(waybar, ensure_ascii=False, indent=2) + "\n")
 
