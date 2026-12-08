@@ -70,6 +70,28 @@ Swipe left or right with three or four fingers on a touchpad to switch workspace
 - To switch the terminal and launcher back to Tokyo Night, change the theme references in `kitty/kitty.conf` and `rofi/config.rasi`. [Tokyo Night Kitty palette](https://github.com/folke/tokyonight.nvim/blob/main/extras/kitty/tokyonight_night.conf)
 - Weather data is provided by [Open-Meteo](https://open-meteo.com/). Change the coordinates and place name in `waybar/weather.py` for another location.
 
+## Optional SDDM login theme
+
+Monochrome uses the desktop wallpaper with slight soft focus, a centered sign-in form, and a 12-hour clock with the date beneath it at bottom right. It includes the required fonts so the system greeter can use them independently of the desktop user's font settings. The theme needs a Qt 6 SDDM greeter and Qt Quick Controls.
+
+From the extracted bundle, preview it before selecting it:
+
+```bash
+sddm-greeter-qt6 --test-mode --theme "$PWD/sddm/monochrome"
+```
+
+If your distribution names its Qt 6 greeter `sddm-greeter`, use that command in place of `sddm-greeter-qt6`.
+
+To install and select the theme from the extracted bundle:
+
+```bash
+sudo install -d -m 0755 /usr/share/sddm/themes/monochrome /etc/sddm.conf.d
+sudo install -m 0644 sddm/monochrome/* /usr/share/sddm/themes/monochrome/
+printf '[Theme]\nCurrent=monochrome\n' | sudo tee /etc/sddm.conf.d/90-monochrome.conf
+```
+
+If `/etc/sddm.conf` already sets `[Theme]` → `Current`, update that value as well because the main file takes precedence. The new theme appears the next time SDDM starts. To undo the selection, remove the drop-in and restore any previous `Current` value you changed. In the installed `theme.conf`, increase `detail` toward `1.0` for a sharper wallpaper or lower it for a softer one. [SDDM theme documentation](https://github.com/sddm/sddm/blob/develop/docs/THEMING.md)
+
 ## Undo
 
 Copy any backed-up files from the printed backup directory back to their original locations. Remove any newly installed files you no longer want, then restart your Hyprland session. Packages and service changes are managed separately.

@@ -1,0 +1,10 @@
+[SddmGreeterTheme]
+Name=Monochrome
+Description=Monochrome greeter for the Hyprland desktop
+Type=sddm-theme
+Version=1.0
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=monochrome
+Theme-API=2.0
+QtVersion=6
