@@ -63,12 +63,12 @@ gsettings set org.gnome.desktop.interface monospace-font-name 'JetBrainsMono Ner
 Swipe left or right with three or four fingers on a touchpad to switch workspaces.
 
 - **Super+Space** opens Rofi. **Super+Q** opens Kitty. **Super+W** or **Super+C** closes the focused window. **Super+E** opens Dolphin if installed.
-- Hover the clock for the calendar, the cloud for West Lafayette weather in °F, or a workspace number for its open apps.
+- Hover the clock for the calendar, the cloud for local weather in °F, or a workspace number for its open apps.
 - Click the coffee mug to toggle Wayland idle inhibition and click the network indicator to open Impala.
 - Click the battery icon to cycle Battery Saver, Balanced, and Performance. Its tooltip shows the active profile, battery state, and drain in watts while discharging if UPower provides a rate.
 - The active wallpaper is `creation-of-adam-github-2560.jpeg`. The alternate Tokyo photo is included as `tokyo-night-bobbi-wu.jpg`. Select it by changing the filename in Hyprland’s `swaybg` startup command. [Bobbi Wu’s original on Unsplash](https://unsplash.com/photos/vibrant-tokyo-cityscape-illuminated-at-night-Wqk9qsZDp1c)
 - To switch the terminal and launcher back to Tokyo Night, change the theme references in `kitty/kitty.conf` and `rofi/config.rasi`. [Tokyo Night Kitty palette](https://github.com/folke/tokyonight.nvim/blob/main/extras/kitty/tokyonight_night.conf)
-- Weather data is provided by [Open-Meteo](https://open-meteo.com/). Change the coordinates and place name in `waybar/weather.py` for another location.
+- Weather conditions and temperature are provided by [Open-Meteo](https://open-meteo.com/). The script estimates your location from your public IP through [ipapi.co](https://ipapi.co/) and caches it for one day. Set a more precise location in `~/.config/waybar/weather-location.json`, for example `{"latitude": 40.4, "longitude": -86.9, "name": "My area"}`.
 
 ## SDDM login theme
 
