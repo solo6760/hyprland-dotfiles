@@ -36,7 +36,7 @@ if (( install_packages )); then
   case "$distro" in
     arch)
       sudo pacman -S --needed hyprland waybar rofi kitty ttf-jetbrains-mono-nerd \
-        swaybg python upower impala iwd tlp tlp-pd pipewire wireplumber
+        swaybg python upower impala iwd tlp tlp-pd pipewire wireplumber sddm
       ;;
     fedora)
       if ! command -v dnf >/dev/null; then
@@ -60,7 +60,7 @@ if (( install_packages )); then
           exit 1
         fi
       fi
-      sudo dnf install waybar rofi kitty swaybg python3 upower iwd pipewire wireplumber fontconfig curl tar xz
+      sudo dnf install waybar rofi kitty swaybg python3 upower iwd pipewire wireplumber fontconfig curl tar xz sddm
       ;;
     *)
       printf 'Unsupported package manager for %s. Install dependencies separately and use --config-only.\n' "$distro" >&2
@@ -190,6 +190,36 @@ if command -v kwriteconfig6 >/dev/null; then
   backup_file "$config_home/kdeglobals" "$backup/config/kdeglobals"
   kwriteconfig6 --file "$config_home/kdeglobals" --group General --key font 'JetBrainsMono Nerd Font,10,-1,5,400,0,0,0,0,0'
   kwriteconfig6 --file "$config_home/kdeglobals" --group General --key fixed 'JetBrainsMono Nerd Font Mono,10,-1,5,400,0,0,0,0,0'
+fi
+
+if (( install_packages )); then
+  theme_dir=/usr/share/sddm/themes/monochrome
+  drop_in=/etc/sddm.conf.d/90-monochrome.conf
+  sudo install -d -m 0755 -- "$theme_dir" "$(dirname -- "$drop_in")"
+  for source in "$bundle"/sddm/monochrome/*; do
+    target="$theme_dir/${source##*/}"
+    if ! cmp -s -- "$source" "$target"; then
+      sudo install -m 0644 --backup=numbered -- "$source" "$target"
+    fi
+  done
+  printf '[Theme]\nCurrent=monochrome\n' > "$generated/90-monochrome.conf"
+  if ! cmp -s -- "$generated/90-monochrome.conf" "$drop_in"; then
+    sudo install -m 0644 --backup=numbered -- "$generated/90-monochrome.conf" "$drop_in"
+  fi
+
+  display_manager=$(systemctl show --property=Id --value display-manager.service)
+  case "$display_manager" in
+    display-manager.service|"")
+      sudo systemctl enable sddm.service
+      printf '%s\n' 'SDDM enabled. Monochrome will appear on the next graphical boot.'
+      ;;
+    sddm.service)
+      printf '%s\n' 'Monochrome will be used the next time SDDM starts.'
+      ;;
+    *)
+      printf 'Monochrome installed. The existing display manager (%s) remains enabled.\n' "$display_manager"
+      ;;
+  esac
 fi
 
 printf '%s\n' 'Dotfiles installed. Read README.md for the laptop services and session restart.'

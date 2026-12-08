@@ -11,7 +11,7 @@ chmod +x install.sh
 ./install.sh
 ```
 
-The installer uses Pacman on Arch and DNF on Fedora. The Lua config requires Hyprland 0.57 or newer. Use `./install.sh --config-only` if you already have the dependencies or manage them separately.
+The installer uses Pacman on Arch and DNF on Fedora. The Lua config requires Hyprland 0.57 or newer. Use `./install.sh --config-only` to copy just the user configuration and wallpapers, leaving packages and SDDM untouched.
 
 ### Fedora
 
@@ -70,11 +70,13 @@ Swipe left or right with three or four fingers on a touchpad to switch workspace
 - To switch the terminal and launcher back to Tokyo Night, change the theme references in `kitty/kitty.conf` and `rofi/config.rasi`. [Tokyo Night Kitty palette](https://github.com/folke/tokyonight.nvim/blob/main/extras/kitty/tokyonight_night.conf)
 - Weather data is provided by [Open-Meteo](https://open-meteo.com/). Change the coordinates and place name in `waybar/weather.py` for another location.
 
-## Optional SDDM login theme
+## SDDM login theme
 
 Monochrome uses the desktop wallpaper with slight soft focus, a centered sign-in form, and a 12-hour clock with the date beneath it at bottom right. It includes the required fonts so the system greeter can use them independently of the desktop user's font settings. The theme needs a Qt 6 SDDM greeter and Qt Quick Controls.
 
-From the extracted bundle, preview it before selecting it:
+A normal `./install.sh` installs SDDM and the Monochrome theme on Arch and Fedora. It enables SDDM for the next graphical boot if no other display manager is configured. If another display manager is already enabled, the installer leaves it in place.
+
+From the extracted bundle, you can preview the theme in an existing graphical session:
 
 ```bash
 sddm-greeter-qt6 --test-mode --theme "$PWD/sddm/monochrome"
@@ -82,7 +84,7 @@ sddm-greeter-qt6 --test-mode --theme "$PWD/sddm/monochrome"
 
 If your distribution names its Qt 6 greeter `sddm-greeter`, use that command in place of `sddm-greeter-qt6`.
 
-To install and select the theme from the extracted bundle:
+If you used `--config-only` and want to install the theme manually, install your distro’s `sddm` package first, then run these commands from the extracted bundle:
 
 ```bash
 sudo install -d -m 0755 /usr/share/sddm/themes/monochrome /etc/sddm.conf.d
