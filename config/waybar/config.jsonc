@@ -1,0 +1,75 @@
+{
+  "layer": "top",
+  "position": "top",
+  "height": 20,
+  "spacing": 3,
+  "modules-left": ["hyprland/workspaces"],
+  "fixed-center": true,
+  "modules-center": ["idle_inhibitor", "custom/clock", "custom/weather"],
+  "modules-right": ["cpu", "memory", "network", "pulseaudio", "custom/battery", "tray"],
+  "hyprland/workspaces": {
+    "format": "{name}",
+    "on-click": "activate",
+    "sort-by-number": true,
+    "format-window-separator": ", ",
+    "window-rewrite": { "class<.+>": "{class}" },
+    "tooltips": {
+      "default": "{windows}",
+      "empty": "No open apps"
+    }
+  },
+  "idle_inhibitor": {
+    "format": "\uf0f4",
+    "align": 0.5,
+    "tooltip-format": "Keep awake: {status}"
+  },
+  "custom/clock": {
+    "exec": "python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/clock.py\"",
+    "interval": 5,
+    "return-type": "json"
+  },
+  "custom/weather": {
+    "align": 0,
+    "exec": "python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/weather.py\"",
+    "interval": 60,
+    "return-type": "json",
+    "escape": true
+  },
+  "cpu": {
+    "format": "CPU {usage}%",
+    "interval": 2
+  },
+  "memory": {
+    "format": "RAM {percentage}%",
+    "tooltip-format": "RAM used / Total RAM\n{used:0.1f} GiB / {total:0.1f} GiB",
+    "interval": 2
+  },
+  "network": {
+    "on-click": "impala_bin=$(command -v impala) || impala_bin=\"$HOME/.local/bin/impala\"; kitty --hold --class waybar-impala --title Impala \"$impala_bin\"",
+    "format-wifi": "󰤨 {signalStrength}%",
+    "format-ethernet": "󰈀 Wired",
+    "format-disconnected": "󰤭 Offline",
+    "interval": 2,
+    "tooltip-format": "Interface: {ifname}\nDownload: {bandwidthDownBits}\nUpload: {bandwidthUpBits}",
+    "tooltip-format-ethernet": "Wired network: {ifname}\nDownload: {bandwidthDownBits}\nUpload: {bandwidthUpBits}",
+    "tooltip-format-wifi": "Wi-Fi network: {essid}\nBand: {frequency} GHz\nDownload: {bandwidthDownBits}\nUpload: {bandwidthUpBits}",
+    "tooltip-format-disconnected": "Network disconnected"
+  },
+  "pulseaudio": {
+    "format": "󰕾 {volume}%",
+    "format-muted": "󰝟 Muted",
+    "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+    "scroll-step": 5
+  },
+  "custom/battery": {
+    "exec": "python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/battery.py\"",
+    "on-click": "python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/battery.py\" cycle",
+    "return-type": "json",
+    "interval": 10,
+    "signal": 10,
+    "escape": true
+  },
+  "tray": {
+    "spacing": 8
+  }
+}

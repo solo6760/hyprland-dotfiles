@@ -1,0 +1,9 @@
+configuration {
+    modi: "drun";
+    terminal: "kitty";
+    show-icons: true;
+    drun-display-format: "{name}";
+    display-drun: "Applications";
+}
+
+@theme "oled-black.rasi"

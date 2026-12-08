@@ -1,0 +1,44 @@
+* {
+    font: "JetBrainsMono Nerd Font 9px";
+    bg: #000000;
+    surface: #161616;
+    fg: #ffffff;
+    muted: #b6b6b6;
+    attention: #d0d0d0;
+    background-color: transparent;
+    text-color: @fg;
+}
+
+window {
+    width: 36em;
+    border: 2px;
+    border-color: @fg;
+    border-radius: 12px;
+    background-color: @bg;
+}
+
+mainbox { padding: 14px; spacing: 10px; }
+
+inputbar {
+    children: [ prompt, entry ];
+    spacing: 10px;
+    padding: 10px;
+    border-radius: 6px;
+    background-color: @surface;
+}
+
+prompt { text-color: @fg; }
+entry { placeholder: "Search apps"; placeholder-color: @muted; }
+
+listview { lines: 8; columns: 1; fixed-height: true; spacing: 3px; }
+
+element { padding: 7px 9px; spacing: 10px; border-radius: 6px; }
+element alternate.normal { background-color: @surface; }
+element selected.normal, element selected.active {
+    background-color: @fg;
+    text-color: @bg;
+}
+element selected.urgent { background-color: @attention; text-color: @bg; }
+
+element-icon { size: 20px; }
+element-text { text-color: inherit; vertical-align: 0.5; }
