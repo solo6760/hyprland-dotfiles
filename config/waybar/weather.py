@@ -49,6 +49,17 @@ def fetch_json(url):
         return json.load(response)
 
 
+def write_json(path, payload):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(payload))
+    os.replace(tmp, path)
+
+
+def cache_dir():
+    return Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")) / "waybar"
+
+
 def location():
     config_home = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
     override = read_json(config_home / "waybar" / "weather-location.json")
@@ -60,8 +71,7 @@ def location():
     except (KeyError, TypeError, ValueError):
         pass
 
-    cache_home = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
-    cache = cache_home / "waybar" / "weather-location.json"
+    cache = cache_dir() / "weather-location.json"
     cached = read_json(cache)
     if time() < cached.get("refresh_after", 0):
         try:
@@ -74,16 +84,18 @@ def location():
         latitude = float(result["latitude"])
         longitude = float(result["longitude"])
         place = ", ".join(part for part in (result.get("city"), result.get("region_code"), result.get("country_code")) if part)
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps({
+        write_json(cache, {
             "latitude": latitude,
             "longitude": longitude,
             "name": place,
             "refresh_after": time() + 86400,
-        }))
+        })
         return latitude, longitude, place
     except (OSError, ValueError, KeyError, TypeError):
-        return None
+        try:
+            return float(cached["latitude"]), float(cached["longitude"]), str(cached.get("name") or "")
+        except (KeyError, TypeError, ValueError):
+            return None
 
 
 def current_weather():
@@ -92,14 +104,13 @@ def current_weather():
         return None, "Weather unavailable", ""
 
     latitude, longitude, place = coordinates
-    cache_home = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
-    cache = cache_home / "waybar" / "weather.json"
+    cache = cache_dir() / "weather.json"
     cached = read_json(cache)
-    if (
+    same_place = (
         cached.get("latitude") == latitude
         and cached.get("longitude") == longitude
-        and time() < cached.get("refresh_after", 0)
-    ):
+    )
+    if same_place and time() < cached.get("refresh_after", 0):
         return cached.get("temperature"), cached.get("condition", "Conditions unavailable"), place
 
     url = (
@@ -111,16 +122,17 @@ def current_weather():
         current = fetch_json(url)["current"]
         temperature = float(current["temperature_2m"])
         condition = WEATHER_CODES.get(int(current["weather_code"]), "Unknown conditions")
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps({
+        write_json(cache, {
             "latitude": latitude,
             "longitude": longitude,
             "temperature": temperature,
             "condition": condition,
             "refresh_after": time() + 900,
-        }))
+        })
         return temperature, condition, place
     except (OSError, ValueError, KeyError, TypeError):
+        if same_place and cached.get("temperature") is not None:
+            return cached.get("temperature"), f"{cached.get('condition', 'Cached')} (stale)", place
         return None, "Conditions unavailable", place
 
 

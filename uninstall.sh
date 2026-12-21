@@ -100,11 +100,13 @@ if [[ ! -e "$backup/files-restored" ]]; then
     done < "$backup/system-files"
     sudo rmdir -- /usr/share/sddm/themes/monochrome 2>/dev/null || true
   fi
-  if [[ -f "$backup/sddm-enabled" && $(systemctl show --property=Id --value display-manager.service) == sddm.service ]]; then
-    sudo systemctl disable sddm.service
-  fi
-  if [[ -f "$backup/boot-target" && $(systemctl get-default) == graphical.target ]]; then
-    sudo systemctl set-default multi-user.target
+  if command -v systemctl >/dev/null 2>&1; then
+    if [[ -f "$backup/sddm-enabled" && $(systemctl show --property=Id --value display-manager.service 2>/dev/null || true) == sddm.service ]]; then
+      sudo systemctl disable sddm.service
+    fi
+    if [[ -f "$backup/boot-target" && $(systemctl get-default 2>/dev/null || true) == graphical.target ]]; then
+      sudo systemctl set-default multi-user.target
+    fi
   fi
   if command -v fc-cache >/dev/null && [[ -d "$data_home/fonts" ]]; then
     fc-cache -f "$data_home/fonts"
@@ -118,20 +120,26 @@ if (( remove_copr )) && [[ -f "$backup/copr-added" && ! -e "$backup/copr-removed
 fi
 if (( remove_packages )) && [[ -f "$backup/packages" ]]; then
   distro=$(cat "$backup/distro")
+  case "$distro" in
+    arch|cachyos|endeavouros|garuda|manjaro|arcolinux|artix) distro_family=arch ;;
+    fedora|nobara|ultramarine) distro_family=fedora ;;
+    fedora-atomic|bazzite|aurora|bluefin) distro_family=fedora-atomic ;;
+    *) printf 'Unsupported distribution: %s\n' "$distro" >&2; exit 1 ;;
+  esac
   packages=()
   while IFS= read -r package; do
-    [[ "$package" =~ ^[a-zA-Z0-9][a-zA-Z0-9._+-]*$ ]] || continue
-    case "$distro" in
+    [[ -n "$package" && "$package" =~ ^[a-zA-Z0-9][a-zA-Z0-9._+-]*$ ]] || continue
+    case "$distro_family" in
       arch) pacman -Q -- "$package" >/dev/null 2>&1 || continue ;;
-      fedora) rpm -q -- "$package" >/dev/null 2>&1 || continue ;;
-      *) printf 'Unsupported distribution: %s\n' "$distro" >&2; exit 1 ;;
+      fedora|fedora-atomic) rpm -q -- "$package" >/dev/null 2>&1 || continue ;;
     esac
     packages+=("$package")
   done < "$backup/packages"
   if (( ${#packages[@]} )); then
-    case "$distro" in
+    case "$distro_family" in
       arch) sudo pacman -R -- "${packages[@]}" ;;
       fedora) sudo dnf --setopt=clean_requirements_on_remove=False remove -- "${packages[@]}" ;;
+      fedora-atomic) sudo rpm-ostree uninstall -- "${packages[@]}" ;;
     esac
   fi
 fi

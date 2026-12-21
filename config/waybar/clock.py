@@ -43,5 +43,17 @@ def format_calendar(now):
 
 
 if __name__ == "__main__":
-    now = datetime.now()
-    print(json.dumps({"text": format_clock(now), "tooltip": format_calendar(now)}))
+    import sys
+    import time
+
+    def emit():
+        now = datetime.now()
+        print(json.dumps({"text": format_clock(now), "tooltip": format_calendar(now)}), flush=True)
+        return now
+
+    now = emit()
+    if "--watch" in sys.argv[1:]:
+        while True:
+            sleep_for = max(1.0, 60.0 - now.second - now.microsecond / 1_000_000)
+            time.sleep(sleep_for)
+            now = emit()

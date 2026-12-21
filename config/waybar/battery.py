@@ -23,13 +23,89 @@ def query(*args):
         return ""
 
 
-def active_profile():
-    output = query("tlpctl", "get") or query("tlp-stat", "-m")
+def profile_client():
+    return shutil.which("tlpctl") or shutil.which("powerprofilesctl")
+
+
+def active_profile(client=None):
+    client = client if client is not None else profile_client()
+    output = ""
+    if client:
+        output = query(client, "get")
+    if not output and shutil.which("tlp-stat"):
+        output = query("tlp-stat", "-m")
     mode = output.strip().lower().split("/", 1)[0].split()
     return {"ac": "performance", "bat": "balanced"}.get(mode[0], mode[0]) if mode else ""
 
 
+def read_sysfs(path):
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
+
+
+def battery_status_sysfs():
+    supply = Path("/sys/class/power_supply")
+    if not supply.is_dir():
+        return None
+    batteries = [
+        p for p in sorted(supply.iterdir())
+        if read_sysfs(p / "type") == "Battery" and read_sysfs(p / "capacity")
+    ]
+    if not batteries:
+        return {}
+    bat = batteries[0]
+    capacity = read_sysfs(bat / "capacity")
+    raw_status = read_sysfs(bat / "status").lower()
+    state_map = {
+        "charging": "charging",
+        "discharging": "discharging",
+        "full": "fully-charged",
+        "not charging": "pending-charge",
+    }
+    fields = {
+        "power supply": "yes",
+        "percentage": f"{capacity}%",
+        "state": state_map.get(raw_status, raw_status or "unknown"),
+    }
+    power_uw = read_sysfs(bat / "power_now")
+    energy_now = read_sysfs(bat / "energy_now")
+    energy_full = read_sysfs(bat / "energy_full")
+    if not power_uw:
+        current_ua = read_sysfs(bat / "current_now")
+        voltage_uv = read_sysfs(bat / "voltage_now")
+        if current_ua and voltage_uv:
+            try:
+                power_uw = str(int(current_ua) * int(voltage_uv) // 1_000_000)
+            except ValueError:
+                power_uw = ""
+    try:
+        watts = int(power_uw) / 1_000_000 if power_uw else 0.0
+    except ValueError:
+        watts = 0.0
+    if watts > 0:
+        fields["energy-rate"] = f"{watts:.1f} W"
+        if energy_now:
+            try:
+                now_wh = int(energy_now) / 1_000_000
+                if fields["state"] == "discharging":
+                    hours = now_wh / watts
+                    fields["time to empty"] = f"{hours:.1f} hours"
+                elif fields["state"] == "charging" and energy_full:
+                    full_wh = int(energy_full) / 1_000_000
+                    if full_wh > now_wh:
+                        hours = (full_wh - now_wh) / watts
+                        fields["time to full"] = f"{hours:.1f} hours"
+            except ValueError:
+                pass
+    return fields
+
+
 def battery_status():
+    sysfs = battery_status_sysfs()
+    if sysfs is not None:
+        return sysfs
     output = query("upower", "-i", "/org/freedesktop/UPower/devices/DisplayDevice")
     fields = {}
     for line in output.splitlines():
@@ -40,12 +116,13 @@ def battery_status():
 
 
 def render():
+    client = profile_client()
     battery = battery_status()
-    profile = active_profile()
+    profile = active_profile(client)
     mode = next((label for key, label in PROFILES if profile == key), "Unavailable")
     tooltip = [f"Power mode: {mode}"]
-    if not shutil.which("tlpctl"):
-        tooltip.append("Install tlp-pd to switch profiles")
+    if not client:
+        tooltip.append("Install tlp-pd or power-profiles-daemon to switch profiles")
     css = "missing"
     text = "󰂑"
     if battery.get("power supply") == "yes" and battery.get("percentage"):
@@ -75,24 +152,25 @@ def notify(message):
 
 
 def cycle():
-    client = shutil.which("tlpctl")
+    client = profile_client()
     if not client:
-        notify("Install and start tlp-pd to switch power profiles")
+        notify("Install and start tlp-pd or power-profiles-daemon to switch power profiles")
         return
-    lock = Path(os.environ["XDG_RUNTIME_DIR"]) / "waybar-tlp.lock"
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    lock = Path(runtime_dir) / "waybar-power.lock"
     with lock.open("a") as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
-        mode = active_profile()
+        mode = active_profile(client)
         current = next((index for index, (key, _) in enumerate(PROFILES) if key == mode), -1)
         profile, label = PROFILES[(current + 1) % len(PROFILES)]
         result = subprocess.run([client, "set", profile], check=False)
         if result.returncode == 0:
             subprocess.run(["pkill", "-RTMIN+10", "-u", str(os.getuid()), "-x", "waybar"], check=False)
         else:
-            notify(f"Could not switch to {label}. Check tlp-pd.service.")
+            notify(f"Could not switch to {label}. Check power profile service.")
 
 
 if __name__ == "__main__":

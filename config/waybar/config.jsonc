@@ -24,14 +24,13 @@
     "tooltip-format": "Keep awake: {status}"
   },
   "custom/clock": {
-    "exec": "python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/clock.py\"",
-    "interval": 5,
+    "exec": "python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/clock.py\" --watch",
     "return-type": "json"
   },
   "custom/weather": {
     "align": 0,
     "exec": "python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/weather.py\"",
-    "interval": 60,
+    "interval": 300,
     "return-type": "json",
     "escape": true
   },

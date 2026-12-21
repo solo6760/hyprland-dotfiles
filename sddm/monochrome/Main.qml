@@ -20,10 +20,15 @@ Rectangle {
     FontLoader { source: "JetBrainsMonoNerdFontMono-Bold.ttf" }
 
     Timer {
-        interval: 1000
-        repeat: true
+        id: clockTimer
+        interval: Math.max(1000, (60 - root.now.getSeconds()) * 1000 - root.now.getMilliseconds())
+        repeat: false
         running: true
-        onTriggered: root.now = new Date()
+        onTriggered: {
+            root.now = new Date()
+            interval = Math.max(1000, (60 - root.now.getSeconds()) * 1000 - root.now.getMilliseconds())
+            restart()
+        }
     }
 
     Image {

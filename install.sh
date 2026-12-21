@@ -8,12 +8,14 @@ fi
 
 install_packages=1
 enable_copr=0
+layer_packages=0
 for option in "$@"; do
   case "$option" in
     --config-only) install_packages=0 ;;
     --enable-hyprland-copr) enable_copr=1 ;;
+    --layer-packages) layer_packages=1 ;;
     -h|--help)
-      printf '%s\n' 'Usage: ./install.sh [--config-only] [--enable-hyprland-copr]'
+      printf '%s\n' 'Usage: ./install.sh [--config-only] [--enable-hyprland-copr] [--layer-packages]'
       exit 0
       ;;
     *) printf 'Unknown option: %s\n' "$option" >&2; exit 2 ;;
@@ -29,44 +31,134 @@ compatible_hyprland() {
   [[ -n "$version" && $(printf '%s\n' 0.57 "$version" | sort -V | head -1) == 0.57 ]]
 }
 
+detect_distro_family() {
+  local id="" id_like="" is_atomic=0
+  if [[ -r /etc/os-release ]]; then
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    id=${ID:-}
+    id_like=${ID_LIKE:-}
+  fi
+  if [[ -e /run/ostree-booted ]] || (command -v rpm-ostree >/dev/null 2>&1 && ! command -v dnf >/dev/null 2>&1); then
+    is_atomic=1
+  fi
+
+  case " $id $id_like " in
+    *" arch "*|*" archlinux "*|*" cachyos "*|*" endeavouros "*|*" garuda "*|*" manjaro "*|*" arcolinux "*|*" artix "*)
+      distro_family=arch
+      return
+      ;;
+    *" fedora "*|*" nobara "*|*" ultramarine "*|*" bazzite "*|*" aurora "*|*" bluefin "*)
+      distro_family=$([[ $is_atomic -eq 1 ]] && printf 'fedora-atomic' || printf 'fedora')
+      return
+      ;;
+  esac
+
+  if command -v pacman >/dev/null 2>&1; then
+    distro_family=arch
+  elif (( is_atomic )); then
+    distro_family=fedora-atomic
+  elif command -v dnf >/dev/null 2>&1; then
+    distro_family=fedora
+  else
+    distro_family=$id
+  fi
+}
+
+fedora_base_version() {
+  local ver=""
+  if command -v rpm >/dev/null 2>&1; then
+    ver=$(rpm -E '%{fedora}' 2>/dev/null || true)
+    [[ "$ver" == '%{fedora}' ]] && ver=""
+  fi
+  if [[ -z "$ver" && -r /etc/os-release ]]; then
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    ver=${VERSION_ID:-}
+  fi
+  printf '%s\n' "$ver"
+}
+
 mkdir -p -- "$config_home" "$data_home/wallpapers"
 backup=$(mktemp -d "$config_home/hyprland-dotfiles-backup-XXXXXXXX")
 printf 'Backups: %s\n' "$backup"
 
 printf '%s\n' tracked-v1 > "$backup/format"
 
+declare -A installed_pkgs=()
+load_installed_pkgs() {
+  installed_pkgs=()
+  local pkg
+  if [[ "$distro_family" == arch ]]; then
+    while IFS= read -r pkg; do
+      [[ -n "$pkg" ]] && installed_pkgs["$pkg"]=1
+    done < <(pacman -Qq 2>/dev/null || true)
+  elif [[ "$distro_family" == fedora || "$distro_family" == fedora-atomic ]]; then
+    while IFS= read -r pkg; do
+      [[ -n "$pkg" ]] && installed_pkgs["$pkg"]=1
+    done < <(rpm -qa --qf '%{NAME}\n' 2>/dev/null || true)
+  fi
+}
+
 install_dependencies() {
   local package
   local -a missing=()
   for package in "$@"; do
-    if [[ "$distro" == arch ]]; then
-      pacman -Q -- "$package" >/dev/null 2>&1 && continue
-    else
-      rpm -q -- "$package" >/dev/null 2>&1 && continue
-    fi
+    [[ -n "${installed_pkgs[$package]:-}" ]] && continue
     missing+=("$package")
   done
-  printf '%s\n' "${missing[@]}" >> "$backup/packages"
-  if [[ "$distro" == arch ]]; then
-    sudo pacman -S --needed "$@"
-  else
-    sudo dnf install "$@"
+  if (( ! ${#missing[@]} )); then
+    return 0
   fi
+  if [[ "$distro_family" == fedora-atomic ]]; then
+    if (( layer_packages )); then
+      printf '%s\n' "${missing[@]}" >> "$backup/packages"
+      sudo rpm-ostree install --idempotent -- "${missing[@]}"
+    else
+      printf 'Atomic system detected. Missing host packages: %s\n' "${missing[*]}"
+      printf 'Run: sudo rpm-ostree install %s\n' "${missing[*]}"
+      printf '%s\n' 'Or rerun with --layer-packages to layer them automatically (reboot required afterward).'
+    fi
+    return 0
+  fi
+  printf '%s\n' "${missing[@]}" >> "$backup/packages"
+  if [[ "$distro_family" == arch ]]; then
+    sudo pacman -S --needed -- "${missing[@]}"
+  else
+    sudo dnf install -- "${missing[@]}"
+  fi
+  for package in "${missing[@]}"; do
+    installed_pkgs["$package"]=1
+  done
 }
 
 distro=""
+distro_family=""
 if (( install_packages )); then
-  . /etc/os-release
-  distro=$ID
-  printf '%s\n' "$distro" > "$backup/distro"
-  case "$distro" in
+  if [[ -r /etc/os-release ]]; then
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    distro=${ID:-unknown}
+  fi
+  detect_distro_family
+  printf '%s\n' "$distro_family" > "$backup/distro"
+  load_installed_pkgs
+
+  case "$distro_family" in
     arch)
-      install_dependencies hyprland waybar rofi kitty ttf-jetbrains-mono-nerd \
-        swaybg python upower impala iwd tlp tlp-pd pipewire wireplumber sddm
+      arch_pkgs=(hyprland waybar rofi kitty ttf-jetbrains-mono-nerd
+        swaybg python upower impala iwd pipewire wireplumber sddm)
+      # Avoid pacman conflicts on derivatives like CachyOS that preinstall power-profiles-daemon or tuned-ppd.
+      if [[ -z "${installed_pkgs[power-profiles-daemon]:-}" && -z "${installed_pkgs[tuned-ppd]:-}" ]]; then
+        arch_pkgs+=(tlp tlp-pd)
+      else
+        printf '%s\n' 'Existing power profile daemon detected; skipping tlp/tlp-pd (Waybar supports both).'
+      fi
+      install_dependencies "${arch_pkgs[@]}"
       ;;
     fedora)
       if ! command -v dnf >/dev/null; then
-        printf '%s\n' 'This installer needs DNF. On Fedora Atomic, install dependencies on the host first, then use --config-only.' >&2
+        printf '%s\n' 'This installer needs DNF. On Fedora Atomic/Bazzite, use --layer-packages or --config-only.' >&2
         exit 1
       fi
       if ! compatible_hyprland; then
@@ -74,8 +166,9 @@ if (( install_packages )); then
           printf '%s\n' 'Hyprland 0.57 or newer is required. Install it first or rerun with --enable-hyprland-copr.' >&2
           exit 1
         fi
-        if [[ $(uname -m) != x86_64 || ${VERSION_ID:-} != 44 && ${VERSION_ID:-} != 45 ]]; then
-          printf '%s\n' 'The bundled COPR selection targets Fedora 44/45 x86_64. Install compatible Hyprland separately on this system.' >&2
+        fed_ver=$(fedora_base_version)
+        if [[ $(uname -m) != x86_64 || "$fed_ver" != 44 && "$fed_ver" != 45 ]]; then
+          printf 'The bundled COPR selection targets Fedora 44/45 x86_64 (detected %s %s). Install compatible Hyprland separately on this system.\n' "${fed_ver:-unknown}" "$(uname -m)" >&2
           exit 1
         fi
         install_dependencies dnf5-plugins
@@ -91,8 +184,13 @@ if (( install_packages )); then
       fi
       install_dependencies hyprland-guiutils waybar rofi kitty swaybg python3 upower iwd pipewire wireplumber fontconfig curl tar xz sddm xorg-x11-server-Xorg mesa-dri-drivers
       ;;
+    fedora-atomic)
+      printf 'Detected immutable Fedora-family OS (%s).\n' "${distro:-unknown}"
+      atomic_pkgs=(hyprland hyprland-guiutils waybar rofi kitty swaybg python3 upower iwd pipewire wireplumber fontconfig curl tar xz)
+      install_dependencies "${atomic_pkgs[@]}"
+      ;;
     *)
-      printf 'Unsupported package manager for %s. Install dependencies separately and use --config-only.\n' "$distro" >&2
+      printf 'Unsupported package manager for %s. Install dependencies separately and use --config-only.\n' "${distro:-unknown}" >&2
       exit 1
       ;;
   esac
@@ -125,8 +223,12 @@ download_checked() {
   printf '%s  %s\n' "$checksum" "$destination" | sha256sum --check --status
 }
 
-if [[ "$distro" == fedora ]]; then
-  families=$(fc-list -f '%{family}\n' | tr ',' '\n')
+if [[ "$distro_family" == fedora || "$distro_family" == fedora-atomic ]]; then
+  if command -v fc-list >/dev/null 2>&1; then
+    families=$(fc-list -f '%{family}\n' | tr ',' '\n')
+  else
+    families=""
+  fi
   if ! grep -Fxq 'JetBrainsMono Nerd Font Mono' <<<"$families" ||
      ! grep -Fxq 'JetBrainsMono Nerd Font' <<<"$families"; then
     download_checked 'https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/JetBrainsMono.tar.xz' \
@@ -136,7 +238,7 @@ if [[ "$distro" == fedora ]]; then
     for font in "${font_files[@]}"; do
       install_file "$generated/$font" "$data_home/fonts/JetBrainsMonoNerdFont/$font" "$backup/fonts/$font"
     done
-    fc-cache -f "$data_home/fonts"
+    command -v fc-cache >/dev/null 2>&1 && fc-cache -f "$data_home/fonts"
   fi
 
   if ! command -v impala >/dev/null && [[ ! -x "$HOME/.local/bin/impala" ]]; then
@@ -264,48 +366,56 @@ if command -v kwriteconfig6 >/dev/null; then
 fi
 
 if (( install_packages )); then
-  theme_dir=/usr/share/sddm/themes/monochrome
-  drop_in=/etc/sddm.conf.d/90-monochrome.conf
-  sudo install -d -m 0755 -- "$theme_dir" "$(dirname -- "$drop_in")"
-  install_system_file() {
-    local source=$1 target=$2 saved="$backup/system$2"
-    if sudo cmp -s -- "$source" "$target"; then
-      return
-    fi
-    mkdir -p -- "$(dirname -- "$saved")"
-    if sudo test -e "$target" || sudo test -L "$target"; then
-      sudo cp -aT -- "$target" "$saved"
-    fi
-    printf '%s\n' "$target" >> "$backup/system-files"
-    sudo install -m 0644 --remove-destination -- "$source" "$target"
-  }
+  if [[ "$distro_family" == fedora-atomic ]]; then
+    printf '%s\n' 'Skipping SDDM theme install on immutable /usr. Your existing greeter remains active.'
+  else
+    theme_dir=/usr/share/sddm/themes/monochrome
+    drop_in=/etc/sddm.conf.d/90-monochrome.conf
+    sudo install -d -m 0755 -- "$theme_dir" "$(dirname -- "$drop_in")"
+    install_system_file() {
+      local source=$1 target=$2 saved="$backup/system$2"
+      if sudo cmp -s -- "$source" "$target"; then
+        return
+      fi
+      mkdir -p -- "$(dirname -- "$saved")"
+      if sudo test -e "$target" || sudo test -L "$target"; then
+        sudo cp -aT -- "$target" "$saved"
+      fi
+      printf '%s\n' "$target" >> "$backup/system-files"
+      sudo install -m 0644 --remove-destination -- "$source" "$target"
+    }
 
-  for source in "$bundle"/sddm/monochrome/*; do
-    install_system_file "$source" "$theme_dir/${source##*/}"
-  done
-  printf '[Theme]\nCurrent=monochrome\n' > "$generated/90-monochrome.conf"
-  install_system_file "$generated/90-monochrome.conf" "$drop_in"
+    for source in "$bundle"/sddm/monochrome/*; do
+      install_system_file "$source" "$theme_dir/${source##*/}"
+    done
+    printf '[Theme]\nCurrent=monochrome\n' > "$generated/90-monochrome.conf"
+    install_system_file "$generated/90-monochrome.conf" "$drop_in"
 
-  display_manager=$(systemctl show --property=Id --value display-manager.service)
-  case "$display_manager" in
-    display-manager.service|"")
-      touch "$backup/sddm-enabled"
-      sudo systemctl enable sddm.service
-      printf '%s\n' 'SDDM enabled. Monochrome will appear on the next graphical boot.'
-      ;;
-    sddm.service)
-      printf '%s\n' 'Monochrome will be used the next time SDDM starts.'
-      ;;
-    *)
-      printf 'Monochrome installed. The existing display manager (%s) remains enabled.\n' "$display_manager"
-      ;;
-  esac
-  if [[ "$distro" == fedora && ( "$display_manager" == sddm.service ||
-      "$display_manager" == display-manager.service || -z "$display_manager" ) &&
-      $(systemctl get-default) == multi-user.target ]]; then
-    touch "$backup/boot-target"
-    sudo systemctl set-default graphical.target
-    printf '%s\n' 'Reboot and select Hyprland at the SDDM login screen.'
+    if command -v systemctl >/dev/null 2>&1; then
+      display_manager=$(systemctl show --property=Id --value display-manager.service 2>/dev/null || true)
+      case "$display_manager" in
+        display-manager.service|"")
+          touch "$backup/sddm-enabled"
+          sudo systemctl enable sddm.service
+          printf '%s\n' 'SDDM enabled. Monochrome will appear on the next graphical boot.'
+          ;;
+        sddm.service)
+          printf '%s\n' 'Monochrome will be used the next time SDDM starts.'
+          ;;
+        *)
+          printf 'Monochrome installed. The existing display manager (%s) remains enabled.\n' "$display_manager"
+          ;;
+      esac
+      if [[ "$distro_family" == fedora && ( "$display_manager" == sddm.service ||
+          "$display_manager" == display-manager.service || -z "$display_manager" ) &&
+          $(systemctl get-default 2>/dev/null || true) == multi-user.target ]]; then
+        touch "$backup/boot-target"
+        sudo systemctl set-default graphical.target
+        printf '%s\n' 'Reboot and select Hyprland at the SDDM login screen.'
+      fi
+    else
+      printf '%s\n' 'Monochrome installed. Enable SDDM manually with your init system.'
+    fi
   fi
 fi
 

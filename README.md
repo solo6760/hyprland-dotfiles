@@ -11,17 +11,21 @@ chmod +x install.sh
 ./install.sh
 ```
 
-The installer uses Pacman on Arch and DNF on Fedora. The Lua config requires Hyprland 0.57 or newer. Use `./install.sh --config-only` to copy just the user configuration and wallpapers, leaving packages and SDDM untouched.
+The installer supports Arch and Arch-derived distributions (such as CachyOS, EndeavourOS, Garuda, and Manjaro) via Pacman, Fedora and Fedora-derived distributions (such as Nobara and Ultramarine) via DNF, and immutable Fedora-family systems (such as Bazzite, Silverblue, and Kinoite) via `rpm-ostree` or config-only installs. The Lua config requires Hyprland 0.57 or newer. Use `./install.sh --config-only` to copy just the user configuration and wallpapers, leaving packages and SDDM untouched.
 
-### Fedora
+On Arch-derived systems that already ship `power-profiles-daemon` or `tuned-ppd` (such as CachyOS), the installer skips `tlp` and `tlp-pd` to avoid package conflicts; Waybar's battery module supports both `tlpctl` and `powerprofilesctl`.
 
-On Fedora 44 or 45 x86_64, if you do not already have a compatible Hyprland installation, run:
+### Fedora and derivatives (including Bazzite)
+
+On Fedora 44 or 45 x86_64 (or Fedora-derived distros based on them), if you do not already have a compatible Hyprland installation, run:
 
 ```bash
 ./install.sh --enable-hyprland-copr
 ```
 
-This opts into the community [AshBuk Hyprland COPR](https://github.com/AshBuk/Hyprland-Fedora). If Hyprland is already installed, plain `./install.sh` uses it without adding a repository. On Atomic variants, install the dependencies on the host and use `--config-only`.
+This opts into the community [AshBuk Hyprland COPR](https://github.com/AshBuk/Hyprland-Fedora). If Hyprland is already installed, plain `./install.sh` uses it without adding a repository.
+
+On immutable/atomic systems like Bazzite, Silverblue, or Kinoite, plain `./install.sh` installs your user configs, wallpapers, JetBrainsMono Nerd Font, and Impala without touching read-only `/usr`, and prints the `rpm-ostree install` command for any missing host packages. Pass `--layer-packages` to have it run `rpm-ostree install --idempotent` automatically (a reboot is required afterward), or use `--config-only` to skip package checks entirely.
 
 The Fedora installer uses checksum-verified upstream releases for [JetBrainsMono Nerd Font](https://github.com/ryanoasis/nerd-fonts/releases/tag/v3.5.1) and [Impala](https://github.com/pythops/impala/releases/tag/v0.9.0) when needed. These are installed for your user. For the workspace app hover, use Waybar 0.16 or newer. Fedora 44’s stock Waybar 0.15 keeps the other modules but lacks that custom workspace tooltip.
 
