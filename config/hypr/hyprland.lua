@@ -48,8 +48,12 @@ local menu        = "if command -v rofi >/dev/null 2>&1; then exec rofi -show dr
 -- See https://wiki.hypr.land/configuring/core/autostart/
 
 hl.on("hyprland.start", function()
+    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_MENU_PREFIX QT_QPA_PLATFORMTHEME")
     hl.exec_cmd("if command -v waybar >/dev/null 2>&1; then exec waybar; fi")
-    hl.exec_cmd([[ swaybg -c 000000 -i "${XDG_DATA_HOME:-$HOME/.local/share}/wallpapers/creation-of-adam-github-2560.jpeg" -m stretch ]])
+    hl.exec_cmd([[ if command -v theme-switcher >/dev/null 2>&1 && [ -f "${XDG_STATE_HOME:-$HOME/.local/state}/theme-switcher/state.toml" ]; then exec theme-switcher restore; else exec swaybg -c 000000 -i "${XDG_DATA_HOME:-$HOME/.local/share}/wallpapers/creation-of-adam-github-2560.jpeg" -m stretch; fi ]])
+    hl.exec_cmd("if command -v mako >/dev/null 2>&1; then exec mako; fi")
+    hl.exec_cmd("if command -v hypridle >/dev/null 2>&1; then exec hypridle; fi")
+    hl.exec_cmd("if command -v hyprpolkitagent >/dev/null 2>&1; then exec hyprpolkitagent; elif [ -x /usr/lib/hyprpolkitagent/hyprpolkitagent ]; then exec /usr/lib/hyprpolkitagent/hyprpolkitagent; elif [ -x /usr/lib/polkit-kde-authentication-agent-1 ]; then exec /usr/lib/polkit-kde-authentication-agent-1; fi")
 end)
 
 
@@ -59,8 +63,14 @@ end)
 
 -- See https://wiki.hypr.land/configuring/core/environment-variables/
 
+-- Session-scoped cursor, GTK, Qt, and menu theming (keeps KDE Plasma isolated)
+hl.env("XCURSOR_THEME", "Adwaita")
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
+hl.env("GTK_THEME", "Adwaita:dark")
+hl.env("QT_QPA_PLATFORM", "wayland;xcb")
+hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
+hl.env("XDG_MENU_PREFIX", "arch-")
 
 
 -----------------------
@@ -285,6 +295,8 @@ hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only
+hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("command -v hyprlock >/dev/null 2>&1 && hyprlock"))
+hl.bind(mainMod .. " + T", hl.dsp.exec_cmd("command -v theme-switcher >/dev/null 2>&1 && theme-switcher menu"))
 
 -- Move focus with mainMod + arrow keys
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))

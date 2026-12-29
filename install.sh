@@ -57,12 +57,44 @@ install_dependencies() {
 distro=""
 if (( install_packages )); then
   . /etc/os-release
-  distro=$ID
+  case "$ID" in
+    arch|cachyos) distro=arch ;;
+    fedora) distro=fedora ;;
+    *)
+      if [[ " ${ID_LIKE:-} " == *" arch "* ]]; then
+        distro=arch
+      else
+        distro=$ID
+      fi
+      ;;
+  esac
   printf '%s\n' "$distro" > "$backup/distro"
   case "$distro" in
     arch)
-      install_dependencies hyprland waybar rofi kitty ttf-jetbrains-mono-nerd \
-        swaybg python upower impala iwd tlp tlp-pd pipewire wireplumber sddm
+      arch_packages=(
+        hyprland waybar rofi kitty ttf-jetbrains-mono-nerd
+        swaybg python upower impala iwd pipewire wireplumber sddm
+        xdg-desktop-portal-hyprland xdg-desktop-portal-gtk qt6ct
+        hyprpolkitagent hypridle hyprlock mako
+      )
+      if pacman -Q power-profiles-daemon >/dev/null 2>&1 && ! pacman -Q tlp-pd >/dev/null 2>&1; then
+        printf '%s\n' 'Detected power-profiles-daemon (conflicts with tlp-pd).'
+        if [[ -t 0 ]]; then
+          printf '%s\n' '  [1] Keep power-profiles-daemon (recommended with KDE Plasma)'
+          printf '%s\n' '  [2] Switch to tlp and tlp-pd (pacman will ask to remove power-profiles-daemon)'
+          read -r -p 'Choose power manager [1/2] (default 1): ' power_choice
+          if [[ "$power_choice" == 2 ]]; then
+            arch_packages+=(tlp tlp-pd)
+          else
+            printf '%s\n' 'Keeping power-profiles-daemon; skipping tlp and tlp-pd.'
+          fi
+        else
+          printf '%s\n' 'Non-interactive session: keeping power-profiles-daemon and skipping tlp/tlp-pd.'
+        fi
+      else
+        arch_packages+=(tlp tlp-pd)
+      fi
+      install_dependencies "${arch_packages[@]}"
       ;;
     fedora)
       if ! command -v dnf >/dev/null; then
@@ -225,28 +257,19 @@ if rows:
     waybar["cpu"]["tooltip-format"] = "\n".join(["CPU utilization: {usage}%", overview, *readings])
 (generated / "waybar.jsonc").write_text(json.dumps(waybar, ensure_ascii=False, indent=2) + "\n")
 
-for version in ("gtk-3.0", "gtk-4.0"):
-    path = config / version / "settings.ini"
-    existing = path.read_text() if path.exists() else ""
-    font = "gtk-font-name=JetBrainsMono Nerd Font 10"
-    settings = re.search(r"(?m)^\[Settings\][^\S\n]*\n((?:(?!^\[).*(?:\n|$))*)", existing)
-    if settings is None:
-        result = existing.rstrip("\n") + ("\n\n" if existing else "") + f"[Settings]\n{font}\n"
-    else:
-        body = settings[1]
-        updated, count = re.subn(r"(?m)^[ \t]*gtk-font-name[ \t]*=.*$", font, body, count=1)
-        if not count:
-            updated = f"{font}\n{body}"
-        result = existing[:settings.start(1)] + updated + existing[settings.end(1):]
-    (generated / f"{version}.ini").write_text(result)
+qt6ct = (bundle / "config/qt6ct/qt6ct.conf").read_text()
+(generated / "qt6ct.conf").write_text(qt6ct.replace("@CONFIG_HOME@", str(config)))
 PY
 
 while IFS= read -r -d '' source; do
   relative=${source#"$bundle/config/"}
   case "$relative" in
+    gtk-3.0/settings.ini|gtk-4.0/settings.ini|fontconfig/conf.d/60-tokyo-night-monospace.conf)
+      # Keep global GTK and fontconfig files untouched so KDE Plasma retains control.
+      continue
+      ;;
     waybar/config.jsonc) source="$generated/waybar.jsonc" ;;
-    gtk-3.0/settings.ini) source="$generated/gtk-3.0.ini" ;;
-    gtk-4.0/settings.ini) source="$generated/gtk-4.0.ini" ;;
+    qt6ct/qt6ct.conf) source="$generated/qt6ct.conf" ;;
   esac
   install_file "$source" "$config_home/$relative" "$backup/config/$relative"
 done < <(find "$bundle/config" -type f -print0)
@@ -255,13 +278,6 @@ for source in "$bundle"/wallpapers/*; do
   name=${source##*/}
   install_file "$source" "$data_home/wallpapers/$name" "$backup/wallpapers/$name"
 done
-
-if command -v kwriteconfig6 >/dev/null; then
-  backup_file "$config_home/kdeglobals" "$backup/config/kdeglobals"
-  printf '%s\0%s\0' "$config_home/kdeglobals" "$backup/config/kdeglobals" >> "$backup/user-files"
-  kwriteconfig6 --file "$config_home/kdeglobals" --group General --key font 'JetBrainsMono Nerd Font,10,-1,5,400,0,0,0,0,0'
-  kwriteconfig6 --file "$config_home/kdeglobals" --group General --key fixed 'JetBrainsMono Nerd Font Mono,10,-1,5,400,0,0,0,0,0'
-fi
 
 if (( install_packages )); then
   theme_dir=/usr/share/sddm/themes/monochrome
@@ -277,7 +293,8 @@ if (( install_packages )); then
       sudo cp -aT -- "$target" "$saved"
     fi
     printf '%s\n' "$target" >> "$backup/system-files"
-    sudo install -m 0644 --remove-destination -- "$source" "$target"
+    sudo rm -f -- "$target"
+    sudo install -m 0644 -- "$source" "$target"
   }
 
   for source in "$bundle"/sddm/monochrome/*; do

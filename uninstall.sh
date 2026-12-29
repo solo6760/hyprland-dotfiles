@@ -63,6 +63,13 @@ if [[ ! -f "$backup/format" ]]; then
   printf '%s\n' 'Legacy backup: restoring saved user files and removing unchanged copies of bundled files.'
   while IFS= read -r -d '' source; do
     relative=${source#"$bundle/config/"}
+    case "$relative" in
+      gtk-3.0/settings.ini|gtk-4.0/settings.ini|fontconfig/conf.d/60-tokyo-night-monospace.conf)
+        saved="$backup/config/$relative"
+        [[ -e "$saved" || -L "$saved" ]] && restore_file "$config_home/$relative" "$saved"
+        continue
+        ;;
+    esac
     target="$config_home/$relative"
     saved="$backup/config/$relative"
     if [[ -e "$saved" || -L "$saved" ]] || cmp -s -- "$source" "$target"; then

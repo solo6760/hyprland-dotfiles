@@ -1,0 +1,17 @@
+# OLED Black notification theme (mako)
+font=JetBrainsMono Nerd Font 10
+background-color=#000000ee
+text-color=#ffffff
+border-color=#363636
+border-size=1
+border-radius=8
+padding=10
+margin=10
+default-timeout=5000
+max-visible=5
+layer=overlay
+anchor=top-right
+
+[urgency=high]
+border-color=#ffffff
+default-timeout=0
