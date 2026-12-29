@@ -301,10 +301,7 @@ pub fn apply_waybar(theme: &Theme, opacity: f32) -> Result<(), String> {
             "background",
             color_with_opacity(&theme.color("bg", "#000000"), opacity),
         ),
-        (
-            "surface",
-            color_with_opacity(&theme.color("surface", "#161616"), opacity.max(0.15).min(1.0)),
-        ),
+        ("surface", theme.color("surface", "#161616")),
         (
             "foreground",
             if is_transparent {
