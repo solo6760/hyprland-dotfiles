@@ -5,7 +5,7 @@
   "spacing": 3,
   "modules-left": ["hyprland/workspaces"],
   "fixed-center": true,
-  "modules-center": ["idle_inhibitor", "custom/clock", "custom/weather"],
+  "modules-center": ["idle_inhibitor", "custom/clock"],
   "modules-right": ["cpu", "memory", "network", "pulseaudio", "custom/battery", "tray"],
   "hyprland/workspaces": {
     "format": "{name}",
@@ -27,13 +27,6 @@
     "exec": "python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/clock.py\"",
     "interval": 5,
     "return-type": "json"
-  },
-  "custom/weather": {
-    "align": 0,
-    "exec": "python3 \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/weather.py\"",
-    "interval": 60,
-    "return-type": "json",
-    "escape": true
   },
   "cpu": {
     "format": "CPU {usage}%",

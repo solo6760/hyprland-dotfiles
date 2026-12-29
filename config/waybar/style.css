@@ -51,8 +51,9 @@ window#waybar {
 }
 
 #workspaces button.active {
-  background-color: @foreground;
-  color: @background;
+  background-color: transparent;
+  color: @foreground;
+  border: 1px solid @foreground;
 }
 
 #workspaces button.urgent {

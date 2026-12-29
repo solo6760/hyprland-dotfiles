@@ -1,44 +1,89 @@
 * {
-    font: "JetBrainsMono Nerd Font 9px";
+    font: "JetBrainsMono Nerd Font 12";
     bg: #000000;
-    surface: #161616;
+    surface: #141414;
     fg: #ffffff;
-    muted: #b6b6b6;
-    attention: #d0d0d0;
+    muted: #8a8a8a;
+    border: #2a2a2a;
     background-color: transparent;
     text-color: @fg;
 }
 
 window {
-    width: 36em;
-    border: 2px;
-    border-color: @fg;
-    border-radius: 12px;
+    width: 40em;
+    border: 1px;
+    border-color: @border;
+    border-radius: 14px;
     background-color: @bg;
+    padding: 18px;
 }
 
-mainbox { padding: 14px; spacing: 10px; }
+mainbox {
+    spacing: 12px;
+    children: [ inputbar, listview ];
+}
 
 inputbar {
     children: [ prompt, entry ];
     spacing: 10px;
-    padding: 10px;
-    border-radius: 6px;
+    padding: 12px 14px;
+    border: 1px;
+    border-color: @border;
+    border-radius: 10px;
     background-color: @surface;
 }
 
-prompt { text-color: @fg; }
-entry { placeholder: "Search apps"; placeholder-color: @muted; }
+prompt {
+    text-color: @fg;
+    font: "JetBrainsMono Nerd Font Bold 12";
+}
 
-listview { lines: 8; columns: 1; fixed-height: true; spacing: 3px; }
+entry {
+    placeholder: "Search…";
+    placeholder-color: @muted;
+    cursor: text;
+}
 
-element { padding: 7px 9px; spacing: 10px; border-radius: 6px; }
-element alternate.normal { background-color: @surface; }
-element selected.normal, element selected.active {
+listview {
+    lines: 7;
+    columns: 1;
+    fixed-height: true;
+    scrollbar: false;
+    spacing: 4px;
+}
+
+element {
+    padding: 10px 12px;
+    spacing: 12px;
+    border-radius: 8px;
+    text-color: @muted;
+}
+
+element normal.normal,
+element alternate.normal {
+    background-color: transparent;
+    text-color: @fg;
+}
+
+element selected.normal,
+element selected.active {
+    background-color: @surface;
+    border: 1px;
+    border-color: @fg;
+    text-color: @fg;
+}
+
+element selected.urgent {
     background-color: @fg;
     text-color: @bg;
 }
-element selected.urgent { background-color: @attention; text-color: @bg; }
 
-element-icon { size: 20px; }
-element-text { text-color: inherit; vertical-align: 0.5; }
+element-icon {
+    size: 24px;
+    vertical-align: 0.5;
+}
+
+element-text {
+    text-color: inherit;
+    vertical-align: 0.5;
+}

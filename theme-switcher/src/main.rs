@@ -16,6 +16,7 @@ fn usage() {
            list                         List available themes\n\
            set <theme>                  Apply theme (and its default wallpaper if set)\n\
            wallpaper <path|next|random> Switch wallpaper without changing theme\n\
+           waybar <solid|semi|transparent|0.0-1.0> Set Waybar transparency\n\
            menu                         Open rofi dmenu picker\n\
            restore                      Re-apply last saved theme and wallpaper\n\
            -h, --help                   Show this help"
@@ -41,18 +42,41 @@ fn cmd_list() -> Result<(), String> {
 }
 
 fn cmd_set(name: &str) -> Result<(), String> {
+    let prev = state::State::load();
+    let opacity = prev.waybar_opacity.unwrap_or(1.0);
     let t = theme::find_theme(name)?;
     let wp = t.resolve_default_wallpaper();
-    apply::apply_theme(&t, wp.as_deref())?;
+    apply::apply_theme(&t, wp.as_deref(), opacity)?;
     let state = state::State {
         theme: Some(t.name.clone()),
         wallpaper: wp
             .as_ref()
             .map(|p| p.to_string_lossy().to_string())
-            .or_else(|| state::State::load().wallpaper),
+            .or(prev.wallpaper),
+        waybar_opacity: prev.waybar_opacity,
     };
     state.save()?;
     println!("Applied theme: {}", t.name);
+    Ok(())
+}
+
+fn cmd_waybar(arg: &str) -> Result<(), String> {
+    let opacity = match arg {
+        "solid" => 1.0,
+        "semi" => 0.65,
+        "transparent" => 0.0,
+        other => other
+            .parse::<f32>()
+            .map_err(|_| "usage: theme-switcher waybar <solid|semi|transparent|0.0-1.0>")?
+            .clamp(0.0, 1.0),
+    };
+    let mut state = state::State::load();
+    let theme_name = state.theme.as_deref().unwrap_or("oled-black");
+    let t = theme::find_theme(theme_name)?;
+    apply::apply_waybar(&t, opacity)?;
+    state.waybar_opacity = Some(opacity);
+    state.save()?;
+    println!("Set Waybar opacity: {:.0}%", opacity * 100.0);
     Ok(())
 }
 
@@ -117,7 +141,7 @@ fn cmd_restore() -> Result<(), String> {
         .map(PathBuf::from)
         .filter(|p| p.is_file())
         .or_else(|| t.resolve_default_wallpaper());
-    apply::apply_theme(&t, wp.as_deref())
+    apply::apply_theme(&t, wp.as_deref(), state.waybar_opacity.unwrap_or(1.0))
 }
 
 fn run() -> Result<(), String> {
@@ -134,11 +158,18 @@ fn run() -> Result<(), String> {
                 .ok_or("usage: theme-switcher wallpaper <path|next|random>")?;
             cmd_wallpaper(target)
         }
+        Some("waybar") => {
+            let mode = args
+                .get(1)
+                .ok_or("usage: theme-switcher waybar <solid|semi|transparent|0.0-1.0>")?;
+            cmd_waybar(mode)
+        }
         Some("menu") => {
             if let Some(action) = menu::run_menu()? {
                 match action {
                     menu::MenuAction::Theme(name) => cmd_set(&name)?,
                     menu::MenuAction::Wallpaper(wp) => cmd_wallpaper(&wp)?,
+                    menu::MenuAction::Waybar(mode) => cmd_waybar(&mode)?,
                 }
             }
             Ok(())

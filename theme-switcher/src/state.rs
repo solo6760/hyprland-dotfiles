@@ -7,6 +7,7 @@ use std::path::PathBuf;
 pub struct State {
     pub theme: Option<String>,
     pub wallpaper: Option<String>,
+    pub waybar_opacity: Option<f32>,
 }
 
 pub fn state_dir() -> PathBuf {
@@ -28,6 +29,10 @@ impl State {
         Self {
             theme: map.get("theme").cloned().filter(|s| !s.is_empty()),
             wallpaper: map.get("wallpaper").cloned().filter(|s| !s.is_empty()),
+            waybar_opacity: map
+                .get("waybar_opacity")
+                .and_then(|v| v.parse::<f32>().ok())
+                .map(|v| v.clamp(0.0, 1.0)),
         }
     }
 
@@ -44,6 +49,9 @@ impl State {
                 "wallpaper = \"{}\"\n",
                 toml::escape_string(wallpaper)
             ));
+        }
+        if let Some(opacity) = self.waybar_opacity {
+            out.push_str(&format!("waybar_opacity = {:.2}\n", opacity.clamp(0.0, 1.0)));
         }
         fs::write(state_path(), out)
             .map_err(|e| format!("failed to write {}: {e}", state_path().display()))

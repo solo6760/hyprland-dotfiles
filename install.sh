@@ -75,7 +75,7 @@ if (( install_packages )); then
         hyprland waybar rofi kitty ttf-jetbrains-mono-nerd
         swaybg python upower impala iwd pipewire wireplumber sddm
         xdg-desktop-portal-hyprland xdg-desktop-portal-gtk qt6ct
-        hyprpolkitagent hypridle hyprlock mako
+        hyprpolkitagent hypridle hyprlock mako grim slurp wl-clipboard
       )
       if pacman -Q power-profiles-daemon >/dev/null 2>&1 && ! pacman -Q tlp-pd >/dev/null 2>&1; then
         printf '%s\n' 'Detected power-profiles-daemon (conflicts with tlp-pd).'

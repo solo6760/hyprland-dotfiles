@@ -36,6 +36,7 @@ pub fn run_menu() -> Result<Option<MenuAction>, String> {
         "Themes".to_string(),
         "Wallpapers".to_string(),
         "Random wallpaper".to_string(),
+        "Waybar opacity".to_string(),
     ];
     let Some(section) = rofi_pick("Theme Switcher", &sections)? else {
         return Ok(None);
@@ -75,6 +76,18 @@ pub fn run_menu() -> Result<Option<MenuAction>, String> {
             Ok(Some(MenuAction::Wallpaper(choice)))
         }
         "Random wallpaper" => Ok(Some(MenuAction::Wallpaper("random".to_string()))),
+        "Waybar opacity" => {
+            let items = vec![
+                "solid (100%)".to_string(),
+                "semi (65%)".to_string(),
+                "transparent (0%)".to_string(),
+            ];
+            let Some(choice) = rofi_pick("Waybar opacity", &items)? else {
+                return Ok(None);
+            };
+            let mode = choice.split_whitespace().next().unwrap_or("solid");
+            Ok(Some(MenuAction::Waybar(mode.to_string())))
+        }
         _ => Ok(None),
     }
 }
@@ -82,4 +95,5 @@ pub fn run_menu() -> Result<Option<MenuAction>, String> {
 pub enum MenuAction {
     Theme(String),
     Wallpaper(String),
+    Waybar(String),
 }
